@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>CYD Speedometer – GPS</title>
+<style>
+:root{--cyan:#19e3ff;--mag:#ff2e88;--dim:#1a1a22;--mut:#8a8a99;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:24px 20px;gap:20px}
+#speed{font-size:min(38vw,190px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;margin:0;
+ background:linear-gradient(90deg,var(--cyan),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
+.unit{color:var(--mut);margin:0}
+.stats{display:flex;gap:28px;color:var(--mut)}
+.stats b{display:block;color:#fff;font-size:20px}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:16px 32px;color:#000;background:linear-gradient(90deg,var(--cyan),var(--mag));min-width:240px}
+button:disabled{opacity:.4}
+#status{color:var(--mut);text-align:center;min-height:2.6em;margin:0}
+.sim{display:flex;gap:10px;align-items:center;color:var(--mut);width:100%;max-width:360px}
+.sim input[type=range]{flex:1;accent-color:var(--mag)}
+.bar{width:100%;height:3px;background:linear-gradient(90deg,var(--cyan),var(--mag));box-shadow:0 0 14px var(--mag)}
+</style></head><body><main>
+<div style="text-align:center">
+  <h1 id="speed">0</h1><p class="unit">km/h</p>
+</div>
+<div class="stats">
+  <div><b id="max">0</b>máxima km/h</div>
+  <div><b id="acc">–</b>precisão GPS</div>
+</div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:14px;width:100%">
+  <p id="status">Toque em Conectar e escolha CYD-Speedo.</p>
+  <button id="btn">Conectar ao painel</button>
+  <label class="sim"><input type="checkbox" id="simOn"> Simular
+    <input type="range" id="sim" min="0" max="240" value="80" disabled><span id="simV">80</span></label>
+</div>
+<div class="bar"></div>
+</main>
+<script>
+const SVC='7a1c0001-5b0e-4a3b-9c1d-0e5f6a7b8c9d', CHR='7a1c0002-5b0e-4a3b-9c1d-0e5f6a7b8c9d';
+const $=id=>document.getElementById(id);
+let device,chr,busy=false,speed=0,maxSpeed=0,watchId,wakeLock;
+
+const setStatus=t=>$('status').textContent=t;
+function show(v){speed=v;$('speed').textContent=v;if(v>maxSpeed){maxSpeed=v;$('max').textContent=v}}
+
+// envia 2 bytes (uint16 little-endian) com a velocidade em km/h
+async function send(){
+  if(!chr||busy)return; busy=true;
+  try{await chr.writeValueWithoutResponse(new Uint8Array([speed&255,speed>>8]))}catch(e){}
+  busy=false;
+}
+
+function startGps(){
+  if(watchId!=null)return;
+  if(!('geolocation' in navigator)){setStatus('Este navegador não tem GPS.');return}
+  watchId=navigator.geolocation.watchPosition(p=>{
+    if($('simOn').checked)return;
+    const ms=p.coords.speed;                       // m/s, pode ser null
+    let kmh=ms==null?0:Math.round(ms*3.6);
+    if(kmh<3)kmh=0;                                // ignora a oscilação do GPS parado
+    $('acc').textContent=Math.round(p.coords.accuracy)+' m';
+    show(Math.min(kmh,240));send();
+  },e=>setStatus(e.code===1?'Permita o acesso à localização para medir a velocidade.':'Sem sinal de GPS. Vá para um local aberto.'),
+  {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+}
+
+async function connect(){
+  if(!navigator.bluetooth){setStatus('Web Bluetooth indisponível. Use o Chrome no Android (ou o app Bluefy no iPhone).');return}
+  try{
+    setStatus('Procurando o painel…');
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    device.addEventListener('gattserverdisconnected',onDrop);
+    await link();
+    startGps();
+    try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}   // mantém a tela ligada
+  }catch(e){setStatus('Não conectou: '+e.message)}
+}
+async function link(){
+  const server=await device.gatt.connect();
+  chr=await (await server.getPrimaryService(SVC)).getCharacteristic(CHR);
+  $('btn').disabled=true;$('btn').textContent='Conectado';
+  setStatus('Conectado ao painel. Mantenha esta tela aberta.');
+}
+async function onDrop(){
+  chr=null;$('btn').textContent='Reconectando…';setStatus('Conexão perdida. Tentando reconectar…');
+  for(let i=0;i<10;i++){
+    await new Promise(r=>setTimeout(r,2000));
+    try{await link();return}catch(e){}
+  }
+  $('btn').disabled=false;$('btn').textContent='Conectar ao painel';setStatus('Não foi possível reconectar. Toque em Conectar.');
+}
+
+// reenvia a cada 1 s: o painel considera "sem sinal" após 4 s sem dados
+setInterval(send,1000);
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&chr){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+});
+
+$('btn').onclick=connect;
+$('simOn').onchange=e=>{$('sim').disabled=!e.target.checked;if(e.target.checked)show(+$('sim').value)};
+$('sim').oninput=e=>{$('simV').textContent=e.target.value;show(+e.target.value);send()};
+</script></body></html>
