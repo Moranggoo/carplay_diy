@@ -19,6 +19,10 @@ button:disabled{opacity:.4}
 .sim{display:flex;gap:10px;align-items:center;color:var(--mut);width:100%;max-width:360px}
 .sim input[type=range]{flex:1;accent-color:var(--mag)}
 .bar{width:100%;height:3px;background:linear-gradient(90deg,var(--cyan),var(--mag));box-shadow:0 0 14px var(--mag)}
+.ghost{background:none;color:#fff;border:1px solid var(--mut);padding:12px 28px}
+#ecoScreen{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+#ecoScreen[hidden]{display:none}
+#ecoHint{color:#3a3a44;transition:opacity 1.5s}
 </style></head><body><main>
 <div style="text-align:center">
   <h1 id="speed">0</h1><p class="unit">km/h</p>
@@ -30,11 +34,13 @@ button:disabled{opacity:.4}
 <div style="display:flex;flex-direction:column;align-items:center;gap:14px;width:100%">
   <p id="status">Toque em Conectar e escolha CYD-Speedo.</p>
   <button id="btn">Conectar ao painel</button>
+  <button id="eco" class="ghost">Modo economia</button>
   <label class="sim"><input type="checkbox" id="simOn"> Simular
     <input type="range" id="sim" min="0" max="240" value="80" disabled><span id="simV">80</span></label>
 </div>
 <div class="bar"></div>
 </main>
+<div id="ecoScreen" hidden><span id="ecoHint">Toque duas vezes para sair</span></div>
 <script>
 const SVC='7a1c0001-5b0e-4a3b-9c1d-0e5f6a7b8c9d', CHR='7a1c0002-5b0e-4a3b-9c1d-0e5f6a7b8c9d';
 const $=id=>document.getElementById(id);
@@ -93,8 +99,24 @@ async function onDrop(){
 // reenvia a cada 1 s: o painel considera "sem sinal" após 4 s sem dados
 setInterval(send,1000);
 document.addEventListener('visibilitychange',async()=>{
-  if(document.visibilityState==='visible'&&chr){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+  if(document.visibilityState==='visible'&&(chr||eco))lock();
 });
+
+// modo economia: tela preta por cima (em OLED os pixels pretos ficam apagados); GPS e Bluetooth continuam rodando
+let eco=false,lastTap=0;
+async function lock(){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+async function ecoOn(){
+  eco=true;$('ecoScreen').hidden=false;
+  $('ecoHint').style.opacity=1;setTimeout(()=>$('ecoHint').style.opacity=0,3000);
+  lock();
+  try{await document.documentElement.requestFullscreen()}catch(e){}
+}
+function ecoOff(){
+  eco=false;$('ecoScreen').hidden=true;
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+$('eco').onclick=ecoOn;
+$('ecoScreen').addEventListener('pointerdown',()=>{const n=Date.now();if(n-lastTap<600)ecoOff();lastTap=n});
 
 $('btn').onclick=connect;
 $('simOn').onchange=e=>{$('sim').disabled=!e.target.checked;if(e.target.checked)show(+$('sim').value)};
