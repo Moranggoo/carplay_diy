@@ -56,8 +56,9 @@ const $=id=>document.getElementById(id), setStatus=t=>$('status').textContent=t;
 
 // ---- dados do carro: Versa 1.6 16V manual 5 marchas (ajuste se necessário) ----
 const GEARS=[3.727,2.047,1.392,1.029,0.82], FINAL=4.07;
-const DEF={redline:6500,shift:6000,idle:850,tw:185,ar:65,rim:15};
-const LABELS={redline:'Redline (rpm)',shift:'Troca de marcha (rpm)',idle:'Marcha lenta (rpm)',tw:'Pneu: largura (mm)',ar:'Pneu: perfil (%)',rim:'Pneu: aro (pol)'};
+const DEF={shift:6000,idle:850,tw:185,ar:65,rim:15};
+const UP_MARGIN=400;   // o app só sobe de marcha 400 rpm depois do aviso, para dar tempo de piscar
+const LABELS={shift:'Pisca e troca de marcha (rpm)',idle:'Marcha lenta (rpm)',tw:'Pneu: largura (mm)',ar:'Pneu: perfil (%)',rim:'Pneu: aro (pol)'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('cydcfg')||'{}'))}catch(e){}
 const circ=()=>Math.PI*(CFG.rim*25.4+2*CFG.tw*CFG.ar/100)/1000*0.985;       // circunferência de rolagem (m)
@@ -122,7 +123,7 @@ function compute(){
   if(manualGear!=null)gear=manualGear;
   else if(v===0)gear=1;
   else{
-    while(gear<5&&rpmAt(v,gear)>CFG.shift)gear++;                         // sobe quando passa da rotação de troca
+    while(gear<5&&rpmAt(v,gear)>CFG.shift+UP_MARGIN)gear++;                // sobe de marcha logo depois do aviso de troca
     while(gear>1&&rpmAt(v,gear)<1300)gear--;
   }
   const rpm=v===0?CFG.idle:Math.min(7500,Math.max(CFG.idle,Math.round(rpmAt(v,gear))));
@@ -131,7 +132,7 @@ function compute(){
 }
 function ui(){
   $('speed').textContent=disp.v;$('rpm').textContent=disp.rpm;
-  $('rpm').classList.toggle('red',disp.rpm>=CFG.redline);
+  $('rpm').classList.toggle('red',disp.rpm>=CFG.shift);
   $('gear').textContent=disp.gear||'N';
   $('timer').textContent=R.state===0?'--.--':R.state===1?'0.00':R.state===2?((Date.now()-R.wall)/1000).toFixed(2):R.result.toFixed(2);
 }
@@ -139,7 +140,7 @@ async function send(){
   if(!chr||busy)return;busy=true;
   const d=new DataView(new ArrayBuffer(11));
   d.setUint16(0,disp.v,true);d.setUint16(2,disp.rpm,true);d.setUint8(4,disp.gear);d.setUint8(5,R.state);
-  d.setUint16(6,Math.min(65535,Math.round(R.result*100)),true);d.setUint16(8,CFG.redline,true);d.setUint8(10,raceOn?1:0);
+  d.setUint16(6,Math.min(65535,Math.round(R.result*100)),true);d.setUint16(8,CFG.shift,true);d.setUint8(10,raceOn?1:0);
   try{await chr.writeValueWithoutResponse(d)}catch(e){}
   busy=false;
 }
