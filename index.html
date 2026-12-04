@@ -2,123 +2,190 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>CYD Speedometer – GPS</title>
+<title>CYD Race Mode</title>
 <style>
 :root{--cyan:#19e3ff;--mag:#ff2e88;--dim:#1a1a22;--mut:#8a8a99;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif}
-main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:24px 20px;gap:20px}
-#speed{font-size:min(38vw,190px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;margin:0;
- background:linear-gradient(90deg,var(--cyan),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
-.unit{color:var(--mut);margin:0}
-.stats{display:flex;gap:28px;color:var(--mut)}
-.stats b{display:block;color:#fff;font-size:20px}
-button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:16px 32px;color:#000;background:linear-gradient(90deg,var(--cyan),var(--mag));min-width:240px}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif}
+main{min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px}
+.grad{background:linear-gradient(90deg,var(--cyan),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
+#speed{font-size:min(34vw,170px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;margin:0}
+.unit{color:var(--mut);margin:0;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:420px;text-align:center;color:var(--mut);font-size:12px}
+.grid b{display:block;color:#fff;font-size:28px;font-variant-numeric:tabular-nums}
+.grid b.red{color:#ff2020}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;color:var(--mut)}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:14px 26px;color:#000;background:linear-gradient(90deg,var(--cyan),var(--mag))}
 button:disabled{opacity:.4}
-#status{color:var(--mut);text-align:center;min-height:2.6em;margin:0}
-.sim{display:flex;gap:10px;align-items:center;color:var(--mut);width:100%;max-width:360px}
-.sim input[type=range]{flex:1;accent-color:var(--mag)}
-.bar{width:100%;height:3px;background:linear-gradient(90deg,var(--cyan),var(--mag));box-shadow:0 0 14px var(--mag)}
-.ghost{background:none;color:#fff;border:1px solid var(--mut);padding:12px 28px}
-#ecoScreen{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
-#ecoScreen[hidden]{display:none}
+.ghost{background:none;color:#fff;border:1px solid var(--mut);padding:10px 20px}
+#status{color:var(--mut);text-align:center;margin:0;min-height:2.6em}
+details{width:100%;max-width:420px;color:var(--mut)}
+#cfg{display:grid;grid-template-columns:1fr 90px;gap:8px;margin-top:8px;align-items:center}
+input[type=number]{background:var(--dim);border:1px solid #333;color:#fff;border-radius:8px;padding:8px;font:inherit;width:100%}
+input[type=range]{accent-color:var(--mag)}
+.bar{width:100%;height:3px;background:linear-gradient(90deg,var(--cyan),var(--mag));box-shadow:0 0 14px var(--mag);margin-top:auto}
+#ecoScreen{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center}
 #ecoHint{color:#3a3a44;transition:opacity 1.5s}
 </style></head><body><main>
-<div style="text-align:center">
-  <h1 id="speed">0</h1><p class="unit">km/h</p>
+<div><h1 id="speed" class="grad">0</h1><p class="unit">km/h · máx <b id="max">0</b> · GPS <span id="acc">–</span></p></div>
+
+<section id="race" class="grid" hidden>
+  <div><b id="rpm">0</b>RPM (estimado)</div>
+  <div><b id="gear">N</b>MARCHA</div>
+  <div><b id="timer">--.--</b>0-100 s</div>
+</section>
+<div id="raceCtl" class="row" hidden>
+  <button id="arm" class="ghost">Armar 0-100</button><button id="rst" class="ghost">Zerar</button>
+  <span>Marcha:</span><button id="gAuto" class="ghost">Auto</button><button id="gm" class="ghost">−</button><button id="gp" class="ghost">+</button>
 </div>
-<div class="stats">
-  <div><b id="max">0</b>máxima km/h</div>
-  <div><b id="acc">–</b>precisão GPS</div>
-</div>
-<div style="display:flex;flex-direction:column;align-items:center;gap:14px;width:100%">
-  <p id="status">Toque em Conectar e escolha CYD-Speedo.</p>
+<details id="cfgBox" hidden><summary>Ajustes do carro</summary><div id="cfg"></div></details>
+
+<p id="status">Toque em Conectar e escolha CYD-Speedo.</p>
+<div class="row">
   <button id="btn">Conectar ao painel</button>
-  <button id="eco" class="ghost">Modo economia</button>
-  <label class="sim"><input type="checkbox" id="simOn"> Simular
-    <input type="range" id="sim" min="0" max="240" value="80" disabled><span id="simV">80</span></label>
+  <button id="raceBtn" class="ghost">Modo race</button>
+  <button id="eco" class="ghost">Economia</button>
 </div>
+<label class="row"><input type="checkbox" id="simOn"> Simular <input type="range" id="sim" min="0" max="240" value="80" disabled><span id="simV">80</span></label>
 <div class="bar"></div>
 </main>
 <div id="ecoScreen" hidden><span id="ecoHint">Toque duas vezes para sair</span></div>
 <script>
-const SVC='7a1c0001-5b0e-4a3b-9c1d-0e5f6a7b8c9d', CHR='7a1c0002-5b0e-4a3b-9c1d-0e5f6a7b8c9d';
-const $=id=>document.getElementById(id);
-let device,chr,busy=false,speed=0,maxSpeed=0,watchId,wakeLock;
+const SVC='7a1c0001-5b0e-4a3b-9c1d-0e5f6a7b8c9d',CHR='7a1c0002-5b0e-4a3b-9c1d-0e5f6a7b8c9d';
+const $=id=>document.getElementById(id), setStatus=t=>$('status').textContent=t;
 
-const setStatus=t=>$('status').textContent=t;
-function show(v){speed=v;$('speed').textContent=v;if(v>maxSpeed){maxSpeed=v;$('max').textContent=v}}
-
-// envia 2 bytes (uint16 little-endian) com a velocidade em km/h
-async function send(){
-  if(!chr||busy)return; busy=true;
-  try{await chr.writeValueWithoutResponse(new Uint8Array([speed&255,speed>>8]))}catch(e){}
-  busy=false;
+// ---- dados do carro: Versa 1.6 16V manual 5 marchas (ajuste se necessário) ----
+const GEARS=[3.727,2.047,1.392,1.029,0.82], FINAL=4.07;
+const DEF={redline:6500,shift:6000,idle:850,tw:185,ar:65,rim:15};
+const LABELS={redline:'Redline (rpm)',shift:'Troca de marcha (rpm)',idle:'Marcha lenta (rpm)',tw:'Pneu: largura (mm)',ar:'Pneu: perfil (%)',rim:'Pneu: aro (pol)'};
+let CFG={...DEF};
+try{Object.assign(CFG,JSON.parse(localStorage.getItem('cydcfg')||'{}'))}catch(e){}
+const circ=()=>Math.PI*(CFG.rim*25.4+2*CFG.tw*CFG.ar/100)/1000*0.985;       // circunferência de rolagem (m)
+const rpmAt=(kmh,g)=>kmh/3.6/circ()*60*GEARS[g-1]*FINAL;
+for(const k in DEF){
+  $('cfg').insertAdjacentHTML('beforeend',`<label for="c_${k}">${LABELS[k]}</label><input type="number" id="c_${k}" value="${CFG[k]}">`);
+  $('c_'+k).onchange=e=>{CFG[k]=+e.target.value||DEF[k];try{localStorage.setItem('cydcfg',JSON.stringify(CFG))}catch(x){}};
 }
 
+// ---- estado ----
+let device,chr,busy=false,watchId,wakeLock,raceOn=false,maxSpeed=0;
+let S={v:0,t:0,recv:0,a:0},gear=1,manualGear=null,disp={v:0,rpm:0,gear:0};
+
+// ---- cronômetro 0-100 (amostras de GPS com timestamp do fix) ----
+const R={state:0,prev:null,samples:[],result:0,wall:0};
+function raceSample(t,v){
+  if(R.state===1){
+    if(v<2){R.prev={t,v};return}
+    if(R.prev){R.state=2;R.wall=Date.now();R.samples=[R.prev,{t,v}]}
+  }else if(R.state===2){
+    R.samples.push({t,v});
+    if(v>=100)finish();
+    else if(t-R.samples[0].t>30000||(v<2&&t-R.samples[1].t>3000)){R.state=1;R.prev={t,v};R.samples=[]}
+  }
+}
+function finish(){
+  const s=R.samples,n=s.length,b=s[n-1],a=s[n-2];
+  const t100=a.t+(100-a.v)/(b.v-a.v)*(b.t-a.t);                           // interpola o cruzamento dos 100
+  const p=s[0],m1=s[1],m2=s[2]||b;                                        // extrapola o início até 0 km/h
+  let t0=m1.t-(m2.v>m1.v?m1.v/((m2.v-m1.v)/(m2.t-m1.t)):0);
+  t0=Math.min(m1.t,Math.max(p.t,t0));
+  R.result=(t100-t0)/1000;R.state=3;
+}
+$('arm').onclick=()=>{R.state=1;R.prev=null;R.samples=[];R.result=0;setStatus('Pare o carro. O cronômetro inicia ao sair do lugar.')};
+$('rst').onclick=()=>{R.state=0;R.samples=[];R.result=0};
+
+// ---- GPS ----
 function startGps(){
   if(watchId!=null)return;
   if(!('geolocation' in navigator)){setStatus('Este navegador não tem GPS.');return}
   watchId=navigator.geolocation.watchPosition(p=>{
     if($('simOn').checked)return;
-    const ms=p.coords.speed;                       // m/s, pode ser null
-    let kmh=ms==null?0:Math.round(ms*3.6);
-    if(kmh<3)kmh=0;                                // ignora a oscilação do GPS parado
+    const raw=p.coords.speed==null?0:p.coords.speed*3.6;
     $('acc').textContent=Math.round(p.coords.accuracy)+' m';
-    show(Math.min(kmh,240));send();
-  },e=>setStatus(e.code===1?'Permita o acesso à localização para medir a velocidade.':'Sem sinal de GPS. Vá para um local aberto.'),
+    feed(p.timestamp,raw);
+  },e=>setStatus(e.code===1?'Permita o acesso à localização.':'Sem sinal de GPS. Vá para um local aberto.'),
   {enableHighAccuracy:true,maximumAge:0,timeout:10000});
 }
+function feed(t,raw){
+  const dt=(t-S.t)/1000;
+  S.a=(S.t&&dt>0&&dt<2)?Math.max(-40,Math.min(40,(raw-S.v)/dt)):0;       // km/h por segundo
+  S.v=raw;S.t=t;S.recv=performance.now();
+  if(raceOn)raceSample(t,raw);
+}
 
+// ---- cálculo de velocidade/RPM/marcha e envio (10 Hz) ----
+function compute(){
+  let v;
+  if($('simOn').checked)v=+$('sim').value;
+  else{const dt=Math.min((performance.now()-S.recv)/1000,1.2);v=Math.max(0,S.v+S.a*dt)}   // suaviza entre fixes de 1 Hz
+  if(v<3)v=0;
+  if(manualGear!=null)gear=manualGear;
+  else if(v===0)gear=1;
+  else{
+    while(gear<5&&rpmAt(v,gear)>CFG.shift)gear++;                         // sobe quando passa da rotação de troca
+    while(gear>1&&rpmAt(v,gear)<1300)gear--;
+  }
+  const rpm=v===0?CFG.idle:Math.min(7500,Math.max(CFG.idle,Math.round(rpmAt(v,gear))));
+  disp={v:Math.round(Math.min(v,240)),rpm,gear:v===0?0:gear};
+  if(disp.v>maxSpeed){maxSpeed=disp.v;$('max').textContent=maxSpeed}
+}
+function ui(){
+  $('speed').textContent=disp.v;$('rpm').textContent=disp.rpm;
+  $('rpm').classList.toggle('red',disp.rpm>=CFG.redline);
+  $('gear').textContent=disp.gear||'N';
+  $('timer').textContent=R.state===0?'--.--':R.state===1?'0.00':R.state===2?((Date.now()-R.wall)/1000).toFixed(2):R.result.toFixed(2);
+}
+async function send(){
+  if(!chr||busy)return;busy=true;
+  const d=new DataView(new ArrayBuffer(11));
+  d.setUint16(0,disp.v,true);d.setUint16(2,disp.rpm,true);d.setUint8(4,disp.gear);d.setUint8(5,R.state);
+  d.setUint16(6,Math.min(65535,Math.round(R.result*100)),true);d.setUint16(8,CFG.redline,true);d.setUint8(10,raceOn?1:0);
+  try{await chr.writeValueWithoutResponse(d)}catch(e){}
+  busy=false;
+}
+setInterval(()=>{compute();ui();send()},100);
+let simN=0;setInterval(()=>{if($('simOn').checked){feed(Date.now(),+$('sim').value)}},1000);   // simulador alimenta o 0-100
+
+// ---- Bluetooth ----
 async function connect(){
   if(!navigator.bluetooth){setStatus('Web Bluetooth indisponível. Use o Chrome no Android (ou o app Bluefy no iPhone).');return}
   try{
     setStatus('Procurando o painel…');
     device=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
     device.addEventListener('gattserverdisconnected',onDrop);
-    await link();
-    startGps();
-    try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}   // mantém a tela ligada
+    await link();startGps();lock();
   }catch(e){setStatus('Não conectou: '+e.message)}
 }
 async function link(){
-  const server=await device.gatt.connect();
-  chr=await (await server.getPrimaryService(SVC)).getCharacteristic(CHR);
-  $('btn').disabled=true;$('btn').textContent='Conectado';
-  setStatus('Conectado ao painel. Mantenha esta tela aberta.');
+  const srv=await device.gatt.connect();
+  chr=await(await srv.getPrimaryService(SVC)).getCharacteristic(CHR);
+  $('btn').disabled=true;$('btn').textContent='Conectado';setStatus('Conectado ao painel. Mantenha esta tela aberta.');
 }
 async function onDrop(){
   chr=null;$('btn').textContent='Reconectando…';setStatus('Conexão perdida. Tentando reconectar…');
-  for(let i=0;i<10;i++){
-    await new Promise(r=>setTimeout(r,2000));
-    try{await link();return}catch(e){}
-  }
+  for(let i=0;i<10;i++){await new Promise(r=>setTimeout(r,2000));try{await link();return}catch(e){}}
   $('btn').disabled=false;$('btn').textContent='Conectar ao painel';setStatus('Não foi possível reconectar. Toque em Conectar.');
 }
-
-// reenvia a cada 1 s: o painel considera "sem sinal" após 4 s sem dados
-setInterval(send,1000);
-document.addEventListener('visibilitychange',async()=>{
-  if(document.visibilityState==='visible'&&(chr||eco))lock();
-});
-
-// modo economia: tela preta por cima (em OLED os pixels pretos ficam apagados); GPS e Bluetooth continuam rodando
-let eco=false,lastTap=0;
 async function lock(){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
-async function ecoOn(){
-  eco=true;$('ecoScreen').hidden=false;
-  $('ecoHint').style.opacity=1;setTimeout(()=>$('ecoHint').style.opacity=0,3000);
-  lock();
-  try{await document.documentElement.requestFullscreen()}catch(e){}
-}
-function ecoOff(){
-  eco=false;$('ecoScreen').hidden=true;
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-}
-$('eco').onclick=ecoOn;
-$('ecoScreen').addEventListener('pointerdown',()=>{const n=Date.now();if(n-lastTap<600)ecoOff();lastTap=n});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(chr||eco))lock()});
 
+// ---- controles ----
 $('btn').onclick=connect;
-$('simOn').onchange=e=>{$('sim').disabled=!e.target.checked;if(e.target.checked)show(+$('sim').value)};
-$('sim').oninput=e=>{$('simV').textContent=e.target.value;show(+e.target.value);send()};
+$('raceBtn').onclick=()=>{
+  raceOn=!raceOn;
+  ['race','raceCtl','cfgBox'].forEach(id=>$(id).hidden=!raceOn);
+  $('raceBtn').textContent=raceOn?'Sair do race':'Modo race';
+};
+$('gAuto').onclick=()=>manualGear=null;
+$('gm').onclick=()=>manualGear=Math.max(1,(manualGear??gear)-1);
+$('gp').onclick=()=>manualGear=Math.min(5,(manualGear??gear)+1);
+$('simOn').onchange=e=>$('sim').disabled=!e.target.checked;
+$('sim').oninput=e=>$('simV').textContent=e.target.value;
+
+// modo economia (tela preta; GPS e Bluetooth continuam)
+let eco=false,lastTap=0;
+$('eco').onclick=async()=>{eco=true;$('ecoScreen').hidden=false;$('ecoHint').style.opacity=1;setTimeout(()=>$('ecoHint').style.opacity=0,3000);lock();
+  try{await document.documentElement.requestFullscreen()}catch(e){}};
+$('ecoScreen').addEventListener('pointerdown',()=>{const n=Date.now();
+  if(n-lastTap<600){eco=false;$('ecoScreen').hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}lastTap=n});
 </script></body></html>
